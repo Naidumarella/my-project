@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
+import { apiUrl } from "../../api";
 
 function Login() {
   const navigate = useNavigate();
@@ -8,6 +9,7 @@ function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [checkingSession, setCheckingSession] = useState(true);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const userRole = localStorage.getItem("userRole");
@@ -37,6 +39,7 @@ function Login() {
   }, [navigate]);
 
   const clearOldSession = () => {
+    localStorage.removeItem("token");
     localStorage.removeItem("isAdminLoggedIn");
     localStorage.removeItem("adminData");
     localStorage.removeItem("userName");
@@ -46,7 +49,7 @@ function Login() {
     localStorage.removeItem("parentData");
   };
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setError("");
 
@@ -58,78 +61,76 @@ function Login() {
       return;
     }
 
-    const adminCredentials = {
-      email: "admin@academy.com",
-      password: "admin123",
-      name: "Academy Admin",
-      role: "admin",
-    };
+    try {
+      setLoading(true);
 
-    if (
-      enteredEmail === adminCredentials.email &&
-      enteredPassword === adminCredentials.password
-    ) {
+      const res = await fetch(apiUrl("/api/auth/login"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: enteredEmail,
+          password: enteredPassword,
+        }),
+      });
+
+      const data = await res.json();
+      console.log("LOGIN RESPONSE:", data);
+
+      if (!res.ok) {
+        setError(data.error || data.message || "Invalid email or password");
+        return;
+      }
+
       clearOldSession();
-      localStorage.setItem("adminData", JSON.stringify(adminCredentials));
-      localStorage.setItem("isAdminLoggedIn", "true");
-      localStorage.setItem("userName", adminCredentials.name);
-      localStorage.setItem("userRole", "admin");
-      localStorage.setItem("userEmail", adminCredentials.email);
-      navigate("/admin", { replace: true });
-      return;
+
+      if (data.token) {
+        localStorage.setItem("token", data.token);
+      }
+
+      localStorage.setItem("userName", data.user.fullName);
+      localStorage.setItem("userRole", data.user.role);
+      localStorage.setItem("userEmail", data.user.email);
+
+      if (data.user.role === "admin") {
+        localStorage.setItem("isAdminLoggedIn", "true");
+        localStorage.setItem(
+          "adminData",
+          JSON.stringify({
+            name: data.user.fullName,
+            email: data.user.email,
+            role: data.user.role,
+          })
+        );
+        navigate("/admin", { replace: true });
+        return;
+      }
+
+      if (data.user.role === "player") {
+        localStorage.setItem("playerData", JSON.stringify(data.user));
+        navigate("/player", { replace: true });
+        return;
+      }
+
+      if (data.user.role === "parent") {
+        localStorage.setItem("parentData", JSON.stringify(data.user));
+        navigate("/parent", { replace: true });
+        return;
+      }
+
+      if (data.user.role === "coach") {
+        navigate("/coach", { replace: true });
+        return;
+      }
+
+      setError("Unknown user role");
+    } catch (err) {
+      console.log("LOGIN FETCH ERROR:", err);
+      setError("Cannot connect to server");
+    } finally {
+      setLoading(false);
     }
-
-    const coaches = JSON.parse(localStorage.getItem("coaches")) || [];
-    const coach = coaches.find(
-      (user) =>
-        user.email?.toLowerCase() === enteredEmail &&
-        user.password === enteredPassword
-    );
-
-    if (coach) {
-      clearOldSession();
-      localStorage.setItem("userName", coach.name);
-      localStorage.setItem("userRole", "coach");
-      localStorage.setItem("userEmail", coach.email);
-      navigate("/coach", { replace: true });
-      return;
-    }
-
-    const players = JSON.parse(localStorage.getItem("players")) || [];
-    const player = players.find(
-      (user) =>
-        user.email?.toLowerCase() === enteredEmail &&
-        user.password === enteredPassword
-    );
-
-    if (player) {
-      clearOldSession();
-      localStorage.setItem("userName", player.fullName);
-      localStorage.setItem("userRole", "player");
-      localStorage.setItem("userEmail", player.email || enteredEmail);
-      localStorage.setItem("playerData", JSON.stringify(player));
-      navigate("/player", { replace: true });
-      return;
-    }
-
-    const parents = JSON.parse(localStorage.getItem("parents")) || [];
-    const parent = parents.find(
-      (user) =>
-        user.email?.toLowerCase() === enteredEmail &&
-        user.password === enteredPassword
-    );
-
-    if (parent) {
-      clearOldSession();
-      localStorage.setItem("userName", parent.fullName);
-      localStorage.setItem("userRole", "parent");
-      localStorage.setItem("userEmail", parent.email);
-      localStorage.setItem("parentData", JSON.stringify(parent));
-      navigate("/parent", { replace: true });
-      return;
-    }
-
-    setError("Invalid email or password");
   };
 
   if (checkingSession) return null;
@@ -148,9 +149,9 @@ function Login() {
           </p>
 
           <div className="mt-8 bg-white/10 rounded-2xl p-4 text-sm">
-            <p className="font-semibold mb-2">Admin Demo Login</p>
-            <p>Email: admin@academy.com</p>
-            <p>Password: admin123</p>
+            <p className="font-semibold mb-2"></p>
+            <p className="mt-8 text-lg text-white/90 leading-relaxed"></p>
+
           </div>
         </div>
 
@@ -203,9 +204,10 @@ function Login() {
 
             <button
               type="submit"
-              className="w-full mt-7 bg-green-700 hover:bg-green-600 text-white py-4 rounded-2xl text-lg font-semibold shadow-lg transition"
+              disabled={loading}
+              className="w-full mt-7 bg-green-700 hover:bg-green-600 text-white py-4 rounded-2xl text-lg font-semibold shadow-lg transition disabled:opacity-70"
             >
-              Login
+              {loading ? "Logging in..." : "Login"}
             </button>
 
             <p className="text-center mt-6 text-gray-600">

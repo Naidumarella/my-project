@@ -36,7 +36,7 @@ function Layout() {
     <div className="min-h-screen flex flex-col">
       {!isDashboard && <Header />}
 
-      <main className="flex-1">
+      <main className={`flex-1 ${!isDashboard ? "pt-24" : ""}`}>
         <Routes>
           {/* Public Pages */}
           <Route path="/" element={<Home />} />

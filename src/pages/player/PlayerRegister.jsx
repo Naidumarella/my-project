@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { fetchPlayerId } from "../../api";
 
 function Register() {
   const navigate = useNavigate();
@@ -9,11 +10,9 @@ function Register() {
   const [popup, setPopup] = useState("");
   const [errors, setErrors] = useState({});
   const [checkingSession, setCheckingSession] = useState(true);
-
-  const playerId = useMemo(
-    () => `CA-${Math.floor(1000 + Math.random() * 9000)}`,
-    []
-  );
+  const [playerId, setPlayerId] = useState("");
+  const [playerIdLoading, setPlayerIdLoading] = useState(true);
+  const [playerIdError, setPlayerIdError] = useState("");
 
   const [form, setForm] = useState({
     fullName: "",
@@ -80,6 +79,36 @@ function Register() {
 
     setCheckingSession(false);
   }, [navigate]);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadPlayerId = async () => {
+      try {
+        const players = JSON.parse(localStorage.getItem("players") || "[]");
+        let generatedPlayerId = await fetchPlayerId();
+
+        while (
+          players.some((player) => player.playerId === generatedPlayerId)
+        ) {
+          generatedPlayerId = await fetchPlayerId();
+        }
+
+        if (active) setPlayerId(generatedPlayerId);
+      } catch {
+        if (active) {
+          setPlayerIdError("Could not generate a player ID. Please try again.");
+        }
+      } finally {
+        if (active) setPlayerIdLoading(false);
+      }
+    };
+
+    loadPlayerId();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const getAgeCategory = (ageValue) => {
     const age = parseInt(ageValue, 10);
@@ -309,6 +338,12 @@ function Register() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+
+    if (role === "player" && !playerId) {
+      setPopup(playerIdError || "Player ID is still being generated. Please wait.");
+      return;
+    }
+
     const err = {};
 
     validateCommon(err);
@@ -481,8 +516,12 @@ function Register() {
                       <input
                         value={playerId}
                         readOnly
+                        placeholder={playerIdLoading ? "Generating player ID..." : ""}
                         className={`${inputClass} bg-gray-100`}
                       />
+                      {playerIdError && (
+                        <p className="text-red-500 text-sm mt-2">{playerIdError}</p>
+                      )}
                     </div>
 
                     <div>

@@ -6,16 +6,16 @@ function Header() {
   const userName = localStorage.getItem("userName");
 
   const handleLogout = () => {
-  localStorage.removeItem("userName");
-  localStorage.removeItem("userRole");
-  localStorage.removeItem("userEmail");
-  localStorage.removeItem("playerData");
-  localStorage.removeItem("parentData");
-  navigate("/login", { replace: true });
-};
+    localStorage.removeItem("userName");
+    localStorage.removeItem("userRole");
+    localStorage.removeItem("userEmail");
+    localStorage.removeItem("playerData");
+    localStorage.removeItem("parentData");
+    navigate("/login", { replace: true });
+  };
 
   return (
-    <header className="sticky top-0 z-50 bg-white/85 backdrop-blur-md border-b border-green-100 shadow-sm">
+    <header className="fixed top-0 left-0 w-full z-50 bg-white/85 backdrop-blur-md border-b border-green-100 shadow-sm">
       <div className="max-w-7xl mx-auto px-6 md:px-8 py-4 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-green-700 to-emerald-500 flex items-center justify-center text-white text-xl shadow-lg">

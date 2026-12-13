@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { apiUrl, fetchPlayerId } from "../../api";
 
 function Register() {
   const navigate = useNavigate();
@@ -9,11 +10,9 @@ function Register() {
   const [popup, setPopup] = useState("");
   const [errors, setErrors] = useState({});
   const [checkingSession, setCheckingSession] = useState(true);
-
-  const playerId = useMemo(
-    () => `CA-${Math.floor(1000 + Math.random() * 9000)}`,
-    []
-  );
+  const [playerId, setPlayerId] = useState("");
+  const [playerIdLoading, setPlayerIdLoading] = useState(true);
+  const [playerIdError, setPlayerIdError] = useState("");
 
   const [form, setForm] = useState({
     fullName: "",
@@ -38,39 +37,6 @@ function Register() {
   const inputClass =
     "w-full border border-gray-300 rounded-2xl px-5 py-4 focus:outline-none focus:ring-2 focus:ring-green-600";
 
-  const coaches = {
-    batting: {
-      name: "Rahul Sharma",
-      email: "rahul@academy.com",
-      role: "Batting Coach",
-      time: "6 AM - 9 AM",
-    },
-    bowling: {
-      name: "Anil Kumar",
-      email: "anil@academy.com",
-      role: "Bowling Coach",
-      time: "7 AM - 10 AM",
-    },
-    fielding: {
-      name: "Suresh Reddy",
-      email: "suresh@academy.com",
-      role: "Fielding Coach",
-      time: "5 PM - 7 PM",
-    },
-    fitness: {
-      name: "Ramesh Patel",
-      email: "ramesh@academy.com",
-      role: "Fitness Coach",
-      time: "6 PM - 8 PM",
-    },
-    wicket: {
-      name: "Kiran Verma",
-      email: "kiran@academy.com",
-      role: "Wicket Keeping Coach",
-      time: "4 PM - 6 PM",
-    },
-  };
-
   useEffect(() => {
     const userRole = localStorage.getItem("userRole");
 
@@ -80,6 +46,28 @@ function Register() {
 
     setCheckingSession(false);
   }, [navigate]);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadPlayerId = async () => {
+      try {
+        const generatedPlayerId = await fetchPlayerId();
+        if (active) setPlayerId(generatedPlayerId);
+      } catch {
+        if (active) {
+          setPlayerIdError("Could not generate a player ID. Please try again.");
+        }
+      } finally {
+        if (active) setPlayerIdLoading(false);
+      }
+    };
+
+    loadPlayerId();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const getAgeCategory = (ageValue) => {
     const age = parseInt(ageValue, 10);
@@ -99,53 +87,41 @@ function Register() {
   const gmailOk = (email) => /^[^\s@]+@gmail\.com$/.test(email);
   const phoneOk = (phone) => /^\d{10}$/.test(phone);
 
-  const getAssignedCoachObjects = (playerRole) => {
-    if (playerRole === "All Rounder") {
-      return [
-        coaches.batting,
-        coaches.bowling,
-        coaches.fielding,
-        coaches.fitness,
-        coaches.wicket,
-      ];
-    }
-    if (playerRole === "Batsman") {
-      return [coaches.batting, coaches.fielding, coaches.fitness];
-    }
-    if (playerRole === "Bowler") {
-      return [coaches.bowling, coaches.fielding, coaches.fitness];
-    }
-    if (playerRole === "Wicket Keeper") {
-      return [coaches.batting, coaches.fielding, coaches.wicket];
-    }
-    return [];
-  };
-
   const setValue = (name, value) => {
     setForm((prev) => ({ ...prev, [name]: value }));
     setErrors((prev) => ({ ...prev, [name]: "" }));
   };
 
-  const autoFillParentData = (email, phone) => {
-    const players = JSON.parse(localStorage.getItem("players")) || [];
-    const matchedPlayer = players.find(
-      (player) =>
-        (email && player.parentEmail === email) ||
-        (phone && player.parentPhone === phone)
-    );
+  const fetchChildDetails = async (emailValue, phoneValue) => {
+  try {
+    if (!emailValue && !phoneValue) return;
 
-    if (matchedPlayer) {
+    const res = await fetch(apiUrl("/api/users/find-child"), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        email: emailValue,
+        phone: phoneValue,
+      }),
+    });
+
+    const data = await res.json();
+
+    if (res.ok) {
       setForm((prev) => ({
         ...prev,
-        fullName: matchedPlayer.parentName || prev.fullName,
-        email: matchedPlayer.parentEmail || prev.email,
-        phone: matchedPlayer.parentPhone || prev.phone,
-        childName: matchedPlayer.fullName || prev.childName,
-        childAge: matchedPlayer.age || prev.childAge,
-        childPlayerId: matchedPlayer.playerId || prev.childPlayerId,
+        childName: data.childName || "",
+        childAge: data.childAge?.toString() || "",
+        childPlayerId: data.childPlayerId || "",
+        phone: data.parentPhone || prev.phone,
       }));
     }
-  };
+  } catch (err) {
+    console.log("Auto fill error:", err);
+  }
+};
 
   const handleChange = (e) => {
     const { name, value, files } = e.target;
@@ -245,82 +221,76 @@ function Register() {
     if (!form.relation) err.relation = "Select relation.";
   };
 
-  const saveUser = () => {
-    if (role === "player") {
-      const players = JSON.parse(localStorage.getItem("players")) || [];
-      const assignedCoachObjects = getAssignedCoachObjects(form.playerRole);
-
-      const newPlayer = {
-        fullName: form.fullName,
-        email: form.email,
-        phone: form.phone,
-        password: form.password,
-        role: "player",
-        playerId,
-        age: parseInt(form.age, 10),
-        ageCategory,
-        gender: form.gender,
-        playerRole: form.playerRole,
-        battingStyle: form.battingStyle,
-        bowlingStyle: form.bowlingStyle,
-        profilePhoto: form.profilePhoto || "",
-        parentName: form.parentName,
-        parentPhone: form.parentPhone,
-        parentEmail: form.parentEmail,
-        assignedCoaches: assignedCoachObjects.map((coach) => coach.email),
-        assignedCoachDetails: assignedCoachObjects,
-        attendance: {
-          present: 0,
-          absent: 0,
-          total: 0,
-          percentage: 0,
-        },
-        fee: {
-          monthlyFee: 2500,
-          paid: false,
-          paidAmount: 0,
-          dueAmount: 2500,
-          status: "Pending",
-          lastPaidOn: "",
-        },
-      };
-
-      localStorage.setItem("players", JSON.stringify([...players, newPlayer]));
-      setPopup(`Player registered successfully. Player ID: ${playerId}`);
-    }
-
-    if (role === "parent") {
-      const parents = JSON.parse(localStorage.getItem("parents")) || [];
-
-      const newParent = {
-        fullName: form.fullName,
-        email: form.email,
-        phone: form.phone,
-        password: form.password,
-        role: "parent",
-        profilePhoto: form.profilePhoto || "",
-        childName: form.childName,
-        childAge: form.childAge,
-        childPlayerId: form.childPlayerId,
-        relation: form.relation,
-      };
-
-      localStorage.setItem("parents", JSON.stringify([...parents, newParent]));
-      setPopup("Parent registered successfully and child linked.");
-    }
-  };
-
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const err = {};
 
+    if (role === "player" && !playerId) {
+      setPopup(playerIdError || "Player ID is still being generated. Please wait.");
+      return;
+    }
+
+    const err = {};
     validateCommon(err);
     role === "player" ? validatePlayer(err) : validateParent(err);
 
     setErrors(err);
     if (Object.keys(err).length) return;
 
-    saveUser();
+    try {
+      const payload = {
+        fullName: form.fullName,
+        email: form.email,
+        phone: form.phone,
+        password: form.password,
+        role,
+        profilePhoto: form.profilePhoto,
+      };
+
+      if (role === "player") {
+        payload.playerId = playerId;
+        payload.age = parseInt(form.age, 10);
+        payload.ageCategory = ageCategory;
+        payload.gender = form.gender;
+        payload.playerRole = form.playerRole;
+        payload.battingStyle = form.battingStyle;
+        payload.bowlingStyle = form.bowlingStyle;
+        payload.parentName = form.parentName;
+        payload.parentPhone = form.parentPhone;
+        payload.parentEmail = form.parentEmail;
+      }
+
+      if (role === "parent") {
+        payload.childName = form.childName;
+        payload.childAge = parseInt(form.childAge, 10);
+        payload.childPlayerId = form.childPlayerId;
+        payload.relation = form.relation;
+      }
+
+      const res = await fetch(apiUrl("/api/auth/register"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setPopup(data.message || "Registration failed ❌");
+        return;
+      }
+
+      if (role === "player" && data.user?.playerId) {
+        setPlayerId(data.user.playerId);
+        setPopup(`Registration Successful ✅ Player ID: ${data.user.playerId}`);
+      } else {
+        setPopup("Registration Successful ✅");
+      }
+    } catch (error) {
+      console.error(error);
+      setPopup("Server error ❌");
+    }
   };
 
   const errorText = (name) =>
@@ -385,10 +355,25 @@ function Register() {
                     setRole(e.target.value);
                     setErrors({});
                     setPopup("");
-                    setForm((prev) => ({
-                      ...prev,
+                    setForm({
+                      fullName: "",
+                      email: "",
+                      phone: "",
+                      password: "",
+                      age: "",
+                      gender: "",
+                      playerRole: "",
+                      battingStyle: "",
+                      bowlingStyle: "",
                       profilePhoto: "",
-                    }));
+                      parentName: "",
+                      parentPhone: "",
+                      parentEmail: "",
+                      childName: "",
+                      childAge: "",
+                      childPlayerId: "",
+                      relation: "",
+                    });
                   }}
                   className={inputClass}
                 >
@@ -422,7 +407,7 @@ function Register() {
                     onChange={handleChange}
                     onBlur={() => {
                       if (role === "parent") {
-                        autoFillParentData(form.email, form.phone);
+                        fetchChildDetails(form.email, form.phone);
                       }
                     }}
                     placeholder="Enter email"
@@ -441,7 +426,7 @@ function Register() {
                     onChange={handleChange}
                     onBlur={() => {
                       if (role === "parent") {
-                        autoFillParentData(form.email, form.phone);
+                        fetchChildDetails(form.email, form.phone);
                       }
                     }}
                     placeholder="Enter 10 digit mobile number"
@@ -490,8 +475,12 @@ function Register() {
                       <input
                         value={playerId}
                         readOnly
+                        placeholder={playerIdLoading ? "Generating player ID..." : ""}
                         className={`${inputClass} bg-gray-100`}
                       />
+                      {playerIdError && (
+                        <p className="text-red-500 text-sm mt-2">{playerIdError}</p>
+                      )}
                     </div>
 
                     <div>
